@@ -1,0 +1,63 @@
+name: sniper
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # backup restarter only; the job normally restarts itself
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Post one sample alert and stop"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sniper
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      DATA_DIR: data
+      RUN_FOR_SECONDS: "20400"          # ~5h40m, then the next run takes over
+      MIN_DROP_PCT: ${{ vars.MIN_DROP_PCT || '20' }}
+      MIN_VALUE: ${{ vars.MIN_VALUE || '0' }}
+      POLL_SECONDS: ${{ vars.POLL_SECONDS || '90' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-color-emoji > /dev/null
+      # memory of seen listings, kept in the Actions cache (never committed)
+      - name: Restore memory
+        uses: actions/cache/restore@v4
+        with:
+          path: data/state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - name: Run sniper
+        run: python -u sniper.py ${{ inputs.test && '--test' || '' }}
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          PING_USER_IDS: ${{ secrets.PING_USER_IDS }}
+      - name: Save memory
+        if: ${{ always() && hashFiles('data/state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: data/state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Start the next run
+        if: ${{ !cancelled() && inputs.test != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run "${{ github.workflow }}" --ref "${{ github.ref_name }}"

@@ -1,0 +1,118 @@
+"""The alert picture: pet on the left, the deal on the right."""
+import html
+
+KINDS = {  # kind -> (tag, accent, glow)
+    "cheap": ("🔥 CHEAP LISTING", "#fb923c", "rgba(249,115,22,.5)"),
+    "first": ("🆕 FIRST LISTING", "#4ade80", "rgba(34,197,94,.45)"),
+    "only": ("⭐ ONLY LISTING", "#facc15", "rgba(250,204,21,.45)"),
+    "test": ("🧪 TEST ALERT", "#60a5fa", "rgba(59,130,246,.45)"),
+}
+
+
+def short(v):
+    """2181 -> '2,181'; 163.3 -> '163'; 23294.6 -> '23.29K'; 133386693 -> '133.4M'."""
+    if v is None:
+        return None
+    v = float(v)
+    for div, suf in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if v >= div * (10 if suf == "K" else 1):
+            x = v / div
+            t = f"{x:.2f}" if x < 10 else f"{x:.1f}" if x < 100 else f"{x:.0f}"
+            return (t.rstrip("0").rstrip(".") if "." in t else t) + suf
+    return f"{v:,.2f}".rstrip("0").rstrip(".") if v < 10 and v != int(v) else f"{v:,.0f}"
+
+
+def pet_img(icon):
+    """Pet picture loaded the way the site does it (the page is drawn on the site's origin)."""
+    if not icon:
+        return '<div class="nopet">🥚</div>'
+    return (f'<img class="pet" src="/assets/game/s/{icon}.webp" '
+            f'onerror="if(!this.dataset.t){{this.dataset.t=1;this.src=\'/img.php?a={icon}\'}}else{{this.remove()}}">')
+
+
+CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=block');
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:transparent;font-family:'Outfit','Noto Sans','DejaVu Sans',sans-serif;color:#f4f4f7}
+.card{width:1000px;border-radius:30px;padding:26px 28px 20px;position:relative;overflow:hidden;
+  background:radial-gradient(90% 80% at 20% 30%,var(--glow) 0%,rgba(0,0,0,0) 60%),
+             linear-gradient(180deg,#17151f 0%,#0d0c12 100%);
+  border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.card:before{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1.5px);background-size:46px 46px;opacity:.10}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.tag{font-size:15px;font-weight:800;letter-spacing:.16em;color:var(--accent);padding:8px 16px;border-radius:99px;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.when{font-size:15px;color:#a1a1b5;font-weight:600}
+.body{display:flex;gap:26px;align-items:center;margin-top:8px;position:relative}
+.left{width:390px;flex:none}
+.right{flex:1;min-width:0}
+.hero{height:280px;display:flex;align-items:center;justify-content:center;position:relative}
+.halo{position:absolute;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,var(--glow) 0%,rgba(0,0,0,0) 68%)}
+.ring{position:absolute;width:240px;height:240px;border-radius:50%;border:2px dashed color-mix(in srgb,var(--accent) 35%,transparent)}
+.pet{position:relative;width:250px;max-height:250px;object-fit:contain;filter:drop-shadow(0 18px 26px rgba(0,0,0,.6))}
+.nopet{position:relative;font-size:140px}
+.spark{position:absolute;color:var(--accent);opacity:.9}
+h1{font-size:38px;font-weight:800;text-align:center;line-height:1.05;position:relative}
+.sub{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.chip{font-size:15px;font-weight:700;padding:5px 13px;border-radius:99px;background:#ffffff12;color:#e2e2ec}
+.chip.big{background:#f43f5e;color:#fff}.chip.rainbow{background:linear-gradient(90deg,#f87171,#facc15,#4ade80,#60a5fa,#c084fc);color:#111}
+.chip.golden{background:#facc15;color:#111}.chip.diamond{background:#67e8f9;color:#111}
+.deal{border-radius:22px;padding:18px 22px;background:color-mix(in srgb,var(--accent) 13%,transparent);
+  border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);display:flex;align-items:center;gap:18px}
+.deal .k{font-size:14px;color:#c9c9d6;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.deal .price{font-size:54px;font-weight:800;color:var(--accent);line-height:1.05;white-space:nowrap}
+.deal .was{margin-left:auto;text-align:right}
+.deal .was s{font-size:26px;font-weight:700;color:#a1a1b5}
+.deal .pct{display:inline-block;margin-top:6px;font-size:24px;font-weight:800;color:#111;background:var(--accent);
+  border-radius:12px;padding:3px 12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.tile{background:#ffffff0b;border:1px solid #ffffff12;border-radius:18px;padding:12px 15px}
+.tile .k{font-size:12.5px;color:#9a9ab0;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.tile .v{font-size:24px;font-weight:800;margin-top:3px;white-space:nowrap}
+.who{display:flex;align-items:center;gap:14px;margin-top:10px;padding:12px 16px;border-radius:18px;
+  background:#ffffff0b;border:1px solid #ffffff12}
+.av{width:50px;height:50px;border-radius:50%;background:#2a2838;object-fit:cover;flex:none}
+.who .n{font-size:21px;font-weight:800}
+.who .u{font-size:14px;color:#9a9ab0}
+.who .r{margin-left:auto;text-align:right}
+.who .r .k{font-size:12px;color:#9a9ab0;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.who .r .v{font-size:18px;font-weight:800}
+.foot{display:flex;justify-content:space-between;margin-top:14px;font-size:13px;color:#7c7c92;position:relative}
+"""
+
+
+def build(c):
+    """c: kind, name, chips[(text, cls)], icon, price, next, drop, value, amount, listings, ends,
+    listed, seller, seller_avatar, sales, when."""
+    tag, accent, glow = KINDS.get(c.get("kind"), KINDS["test"])
+    e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
+    chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
+    if c.get("next"):
+        was = (f'<div class="was"><div class="k">Next cheapest</div><s>🎫 {e(short(c["next"]))}</s><br>'
+               f'<span class="pct">-{c["drop"]:.0f}%</span></div>')
+    else:
+        was = '<div class="was"><div class="k">Other listings</div><s style="text-decoration:none">none</s></div>'
+    tiles = [("🎫 Site value", short(c.get("value")) or "?"), ("📦 Amount", f"x{c.get('amount') or 1}"),
+             ("🏷️ Listings now", c.get("listings") or 1), ("⏳ Ends in", c.get("ends") or "?"),
+             ("📈 Sold (14 days)", c.get("sales") if c.get("sales") is not None else "?"),
+             ("🕒 Listed", c.get("listed") or "?")]
+    grid = "".join(f'<div class="tile"><div class="k">{e(k)}</div><div class="v">{e(v)}</div></div>' for k, v in tiles)
+    av = f'<img class="av" src="{e(c["seller_avatar"])}">' if c.get("seller_avatar") else '<div class="av"></div>'
+    sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
+                     for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
+<body><div class="card" style="--accent:{accent};--glow:{glow}">
+  <div class="top"><div class="tag">{e(tag)}</div><div class="when">{e(c.get('when'))}</div></div>
+  <div class="body">
+    <div class="left"><div class="hero"><div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+      <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
+    <div class="right">
+      <div class="deal"><div><div class="k">Price each</div><div class="price">🎫 {e(short(c.get('price')))}</div></div>{was}</div>
+      <div class="grid">{grid}</div>
+      <div class="who">{av}<div><div class="n">{e(c.get('seller') or 'Unknown seller')}</div><div class="u">Seller</div></div>
+        <div class="r"><div class="k">Buy it on the</div><div class="v">Global Market</div></div></div>
+    </div>
+  </div>
+  <div class="foot"><span>Pets Universe Global Market</span><span>PU Sniper</span></div>
+</div></body></html>"""
