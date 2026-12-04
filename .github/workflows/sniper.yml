@@ -28,6 +28,7 @@ jobs:
       MIN_DROP_PCT: ${{ vars.MIN_DROP_PCT || '20' }}
       MIN_VALUE: ${{ vars.MIN_VALUE || '0' }}
       POLL_SECONDS: ${{ vars.POLL_SECONDS || '90' }}
+      IGNORE_PETS: ${{ vars.IGNORE_PETS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

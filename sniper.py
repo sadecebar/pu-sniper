@@ -42,6 +42,8 @@ WEBHOOK = os.environ.get("WEBHOOK_URL", "").strip()
 PINGS = [p.strip() for p in os.environ.get("PING_USER_IDS", "").split(",") if p.strip().isdigit()]
 MIN_DROP = float(os.environ.get("MIN_DROP_PCT") or 20)
 MIN_VALUE = float(os.environ.get("MIN_VALUE") or 0)
+# Pets never posted (BIG and Rainbow BIG of these). Override with IGNORE_PETS="Name A,Name B".
+IGNORE = {n.strip().lower() for n in (os.environ.get("IGNORE_PETS") or "Party Frog,Party Penguin").split(",") if n.strip()}
 POLL_S = max(30, int(os.environ.get("POLL_SECONDS") or 90))
 RUN_FOR = int(os.environ.get("RUN_FOR_SECONDS") or 0)  # 0 = forever; on GitHub Actions a job stops after ~5h45m
 DATA = Path(os.environ.get("DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", HERE)) / "PuSniper")
@@ -183,6 +185,8 @@ def watched(item):
     if not k.startswith("P:") or "|" not in k or "BIG" not in k.split("|", 1)[1].split("+"):
         return False
     if item.get("cat") != "Unique":
+        return False
+    if k[2:].split("|", 1)[0].strip().lower() in IGNORE:
         return False
     rap = item.get("rap")
     return not (MIN_VALUE and rap is not None and rap < MIN_VALUE)

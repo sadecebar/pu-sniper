@@ -22,7 +22,7 @@ Repository **secrets** (Settings → Secrets and variables → Actions):
 | `WEBHOOK_URL` | Discord webhook to post to |
 | `PING_USER_IDS` | Discord user ids to ping, comma separated |
 
-Optional repository **variables**: `MIN_DROP_PCT` (20), `MIN_VALUE` (0), `POLL_SECONDS` (90).
+Optional repository **variables**: `MIN_DROP_PCT` (20), `MIN_VALUE` (0), `POLL_SECONDS` (90), `IGNORE_PETS` (pets to skip, comma separated; default `Party Frog,Party Penguin`).
 
 Run the workflow by hand with **test** ticked to post one sample alert.
 
