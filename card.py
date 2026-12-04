@@ -5,8 +5,8 @@ KINDS = {  # kind -> (tag, accent, glow)
     "cheap": ("🔥 CHEAP LISTING", "#fb923c", "rgba(249,115,22,.5)"),
     "first": ("🆕 FIRST LISTING", "#4ade80", "rgba(34,197,94,.45)"),
     "only": ("⭐ ONLY LISTING", "#facc15", "rgba(250,204,21,.45)"),
-    "new": ("📢 NEW LISTING", "#a78bfa", "rgba(139,92,246,.42)"),
-    "test": ("🧪 TEST ALERT", "#60a5fa", "rgba(59,130,246,.45)"),
+    "new": ("📢 NEW LISTING", "#60a5fa", "rgba(59,130,246,.42)"),
+    "test": ("🧪 TEST ALERT", "#94a3b8", "rgba(148,163,184,.4)"),
 }
 
 
@@ -21,6 +21,11 @@ def short(v):
             t = f"{x:.2f}" if x < 10 else f"{x:.1f}" if x < 100 else f"{x:.0f}"
             return (t.rstrip("0").rstrip(".") if "." in t else t) + suf
     return f"{v:,.2f}".rstrip("0").rstrip(".") if v < 10 and v != int(v) else f"{v:,.0f}"
+
+
+def ui(name, cls="ic"):
+    """An icon from the site (petsuniverse.org/assets/game/ui): 'gm' = Global Market globe, 'eggs' = egg."""
+    return f'<img class="{cls}" src="/assets/game/ui/{name}.webp">'
 
 
 def pet_img(icon):
@@ -42,8 +47,14 @@ body{background:transparent;font-family:'Outfit','Noto Sans','DejaVu Sans',sans-
 .card:before{content:"";position:absolute;inset:0;pointer-events:none;
   background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1.5px);background-size:46px 46px;opacity:.10}
 .top{display:flex;justify-content:space-between;align-items:center;position:relative}
-.tag{font-size:15px;font-weight:800;letter-spacing:.16em;color:var(--accent);padding:8px 16px;border-radius:99px;
+.tag{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;letter-spacing:.16em;color:var(--accent);padding:8px 16px;border-radius:99px;
   background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.tag .ic{width:34px;height:34px;object-fit:contain;margin:-8px 0 -8px -6px}
+.badge{position:absolute;left:6px;top:0;width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5));z-index:2}
+.who .r{display:flex;align-items:center;gap:12px}
+.who .r .ic{width:52px;height:52px;object-fit:contain}
+.was .src{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.was .src .ic{width:56px;height:56px;object-fit:contain}
 .when{font-size:15px;color:#a1a1b5;font-weight:600}
 .body{display:flex;gap:26px;align-items:center;margin-top:8px;position:relative}
 .left{width:390px;flex:none}
@@ -110,15 +121,15 @@ def build(c):
                      for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
 <body><div class="card" style="--accent:{accent};--glow:{glow}">
-  <div class="top"><div class="tag">{e(tag)}</div><div class="when">{e(c.get('when'))}</div></div>
+  <div class="top"><div class="tag">{ui('gm')}{e(tag.split(' ', 1)[1])}</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
-    <div class="left"><div class="hero"><div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+    <div class="left"><div class="hero">{ui('gm', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
       <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
     <div class="right">
       <div class="deal"><div><div class="k">Price each</div><div class="price">🎫 {e(short(c.get('price')))}</div></div>{was}</div>
       <div class="grid">{grid}</div>
       <div class="who">{av}<div><div class="n">{e(c.get('seller') or 'Unknown seller')}</div><div class="u">Seller</div></div>
-        <div class="r"><div class="k">Buy it on the</div><div class="v">Global Market</div></div></div>
+        <div class="r"><div><div class="k">Buy it on the</div><div class="v">Global Market</div></div>{ui('gm')}</div></div>
     </div>
   </div>
   {f'<div class="why">{e(c["why"])}</div>' if c.get("why") else ""}
@@ -141,13 +152,13 @@ def build_hatch(c):
     user = f"@{e(c['username'])}" if c.get("username") else ""
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
 <body><div class="card" style="--accent:{accent};--glow:{glow}">
-  <div class="top"><div class="tag">🥚 NEW HATCH</div><div class="when">{e(c.get('when'))}</div></div>
+  <div class="top"><div class="tag">{ui('eggs')}NEW HATCH</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
-    <div class="left"><div class="hero"><div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+    <div class="left"><div class="hero">{ui('eggs', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
       <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
     <div class="right">
       <div class="deal"><div><div class="k">Site value</div><div class="price">🎫 {e(short(c.get('value')) or '?')}</div></div>
-        <div class="was"><div class="k">Hatched from</div><s style="text-decoration:none">{e(c.get('egg') or '?')}</s></div></div>
+        <div class="was"><div class="k">Hatched from</div><div class="src">{ui('eggs')}<s style="text-decoration:none">{e(c.get('egg') or '?')}</s></div></div></div>
       <div class="grid">{grid}</div>
       <div class="who">{av}<div><div class="n">{e(c.get('player') or c.get('username') or '?')}</div><div class="u">{user}</div></div>
         <div class="r"><div class="k">Hatched at</div><div class="v">{e(c.get('when'))}</div></div></div>
