@@ -177,11 +177,9 @@ async def post(text, png=None):
 
 # ------------------------------------------------------------------ logic
 def watched(item):
-    """Unique pets and every BIG pet (BIG pets can also be exclusives)."""
+    """Only BIG pets (BIG and Rainbow BIG, uniques and exclusives)."""
     k = str(item.get("k", ""))
-    if not k.startswith("P:"):
-        return False
-    if not (item.get("cat") == "Unique" or "BIG" in k.split("|", 1)[-1].split("+")):
+    if not k.startswith("P:") or "|" not in k or "BIG" not in k.split("|", 1)[1].split("+"):
         return False
     rap = item.get("rap")
     return not (MIN_VALUE and rap is not None and rap < MIN_VALUE)
