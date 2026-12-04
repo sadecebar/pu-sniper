@@ -76,6 +76,8 @@ h1{font-size:38px;font-weight:800;text-align:center;line-height:1.05;position:re
 .deal .price{font-size:54px;font-weight:800;color:var(--accent);line-height:1.05;white-space:nowrap}
 .deal .was{margin-left:auto;text-align:right}
 .deal .was s{font-size:26px;font-weight:700;color:#a1a1b5}
+.deal .was .old{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;font-size:26px;font-weight:700;color:#a1a1b5}
+.deal .was .old s{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:#a1a1b5cc}
 .deal .pct{display:inline-block;margin-top:6px;font-size:24px;font-weight:800;color:#111;background:var(--accent);
   border-radius:12px;padding:3px 12px}
 .deal .pct.up{background:#ffffff1c;color:#d7d7e3}
@@ -104,7 +106,7 @@ def build(c):
     e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
     chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
     if c.get("next") and (c.get("drop") or 0) > 0:
-        was = (f'<div class="was"><div class="k">Next cheapest</div><s>🎫 {e(short(c["next"]))}</s><br>'
+        was = (f'<div class="was"><div class="k">Next cheapest</div><div class="old"><span>🎫</span><s>{e(short(c["next"]))}</s></div>'
                f'<span class="pct">-{c["drop"]:.0f}%</span></div>')
     elif c.get("next"):
         was = (f'<div class="was"><div class="k">Cheapest other</div><s style="text-decoration:none">🎫 {e(short(c["next"]))}</s><br>'
