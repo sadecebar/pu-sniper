@@ -150,11 +150,11 @@ async def render(html_doc):
 
 
 # ------------------------------------------------------------------ webhook
-async def post(text, png=None):
+async def post(text, png=None, ping=False):
     if not WEBHOOK:
         log.error("WEBHOOK_URL is missing in .env")
         return False
-    payload = {"content": text, "allowed_mentions": {"users": PINGS},
+    payload = {"content": text, "allowed_mentions": {"users": PINGS if ping else []},
                "username": "PU Sniper"}
     s = await session()
     for attempt in range(3):
@@ -217,24 +217,39 @@ def okey(o):
     return f"{o.get('u')}:{o.get('t')}:{o.get('s')}"
 
 
+PING_KINDS = {"first", "only", "cheap"}
+
+
+def reason(kind, name, price, nxt, drop):
+    """Why this post was made, in plain words (also printed on the picture)."""
+    return {
+        "first": f"{name} just got listed and it's the only one on the market",
+        "only": f"Only {name} listed on the market right now",
+        "cheap": f"{drop:.0f}% cheaper than usual: {price} vs {card.short(nxt)} for the next cheapest" if nxt else "",
+        "new": ("New listing" if not nxt else
+                f"New listing, {drop:.0f}% under the next cheapest ({card.short(nxt)})" if drop > 0 else
+                f"New listing, the cheapest one on the market is {card.short(nxt)}"),
+        "test": "Test alert",
+    }[kind]
+
+
 async def alert(kind, item, offer, nxt, listings):
     drop = (1 - offer["p"] / nxt) * 100 if nxt else None
-    c = {"kind": kind, "name": item.get("name"), "chips": chips(item), "icon": item.get("icon"),
+    price = card.short(offer.get("p"))
+    why = reason(kind, item.get("name"), price, nxt, drop)
+    c = {"kind": kind, "why": why, "name": item.get("name"), "chips": chips(item), "icon": item.get("icon"),
          "price": offer.get("p"), "next": nxt, "drop": drop, "value": item.get("rap"),
          "amount": offer.get("a"), "listings": listings, "ends": left(offer.get("e")),
          "listed": ago(offer.get("t")), "seller": f"@{offer['n']}" if offer.get("n") else None,
          "seller_avatar": await headshot(offer.get("u")), "sales": item.get("sales"),
          "when": datetime.now().strftime("%H:%M")}
     png = await render(card.build(c))
-    price = card.short(offer.get("p"))
-    what = {"cheap": f"**{price}** each, {drop:.0f}% under the next cheapest ({card.short(nxt)})" if nxt else "",
-            "first": f"first listing, **{price}** each",
-            "only": f"only listing on the market, **{price}** each",
-            "test": f"test alert, **{price}** each"}[kind]
+    icon = card.KINDS.get(kind, card.KINDS["test"])[0].split()[0]
     seller = f" by {offer['n']}" if offer.get("n") else ""
-    pings = " ".join(f"<@{p}>" for p in PINGS)
-    text = f"{pings} **{item.get('name')}**: {what}{seller}".strip()
-    ok = await post(text, png)
+    ping = kind in PING_KINDS
+    pings = " ".join(f"<@{p}>" for p in PINGS) + "\n" if ping and PINGS else ""
+    text = f"{pings}{icon} **{item.get('name')}** for **{price}** each{seller}\n-# {why}"
+    ok = await post(text, png, ping=ping)
     log.info("alert %s %s %s -> %s", kind, item.get("name"), price, "sent" if ok else "FAILED")
 
 
@@ -259,21 +274,12 @@ async def check(st):
     first_run = not st.get("market_at")
     prev_at = st.get("market_at") or 0
     items = [i for i in d.get("items") or [] if watched(i)]
-    todo = []
+    todo = [it for it in items if (it.get("mk") or {}).get("n")]  # every BIG pet that is on the market
     for it in items:
-        mk = it.get("mk") or {}
-        n, lo = int(mk.get("n") or 0), mk.get("lo")
-        old = st["items"].get(it["k"]) or {"n": 0, "lo": None, "seen": []}
-        if not first_run and n and (old["n"] == 0 or (old["lo"] is not None and lo is not None and lo < old["lo"])):
-            todo.append(it)  # a new listing appeared, or the cheapest price went down
-        old.update(n=n, lo=lo)
-        st["items"][it["k"]] = old
+        st["items"].setdefault(it["k"], {"seen": [], "was_empty": True})
     st["market_at"] = mat
-    if first_run:
-        log.info("first run: remembering %d pets, alerts start from the next market update", len(items))
-        save_state(st)
-        return
-    log.info("market update: %d pets watched, %d to look at", len(items), len(todo))
+    log.info("market update: %d BIG pets watched, %d on the market%s", len(items), len(todo),
+             " (first run: only remembering what's listed)" if first_run else "")
     for it in todo:
         try:
             m = (await api("r=item&k=" + quote(it["k"]))).get("market") or {}
@@ -284,16 +290,16 @@ async def check(st):
         n = int(m.get("n") or len(offers))
         rec = st["items"][it["k"]]
         seen = set(rec.get("seen") or [])
-        new = [o for o in offers if okey(o) not in seen and (o.get("t") or 0) > prev_at - 60]
-        if new:
-            o = new[0]  # the cheapest new listing
+        new = [] if first_run else [o for o in offers if okey(o) not in seen and (o.get("t") or 0) > prev_at - 60]
+        for o in new:  # every new listing is posted; only the good ones ping
             others = [x.get("p") for x in offers if x is not o and x.get("p")]
-            if not others:
-                await alert("first" if rec.get("was_empty", True) else "only", it, o, None, n)
+            if not others and n <= 1:
+                kind, nxt = ("first" if rec.get("was_empty", True) else "only"), None
             else:
-                nxt = min(others)
-                if o.get("p") and o["p"] <= nxt * (1 - MIN_DROP / 100):
-                    await alert("cheap", it, o, nxt, n)
+                nxt = min(others) if others else None
+                cheap = nxt and o.get("p") and o["p"] <= nxt * (1 - MIN_DROP / 100)
+                kind = "cheap" if cheap else "new"
+            await alert(kind, it, o, nxt, n)
         rec["seen"] = [okey(o) for o in offers][-30:]
     for it in items:  # remember which pets had nothing listed (for "first" vs "only")
         st["items"][it["k"]]["was_empty"] = not (it.get("mk") or {}).get("n")

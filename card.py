@@ -5,6 +5,7 @@ KINDS = {  # kind -> (tag, accent, glow)
     "cheap": ("🔥 CHEAP LISTING", "#fb923c", "rgba(249,115,22,.5)"),
     "first": ("🆕 FIRST LISTING", "#4ade80", "rgba(34,197,94,.45)"),
     "only": ("⭐ ONLY LISTING", "#facc15", "rgba(250,204,21,.45)"),
+    "new": ("📢 NEW LISTING", "#a78bfa", "rgba(139,92,246,.42)"),
     "test": ("🧪 TEST ALERT", "#60a5fa", "rgba(59,130,246,.45)"),
 }
 
@@ -66,6 +67,9 @@ h1{font-size:38px;font-weight:800;text-align:center;line-height:1.05;position:re
 .deal .was s{font-size:26px;font-weight:700;color:#a1a1b5}
 .deal .pct{display:inline-block;margin-top:6px;font-size:24px;font-weight:800;color:#111;background:var(--accent);
   border-radius:12px;padding:3px 12px}
+.deal .pct.up{background:#ffffff1c;color:#d7d7e3}
+.why{position:relative;margin-top:14px;padding:10px 16px;border-radius:14px;font-size:19px;font-weight:700;
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
 .tile{background:#ffffff0b;border:1px solid #ffffff12;border-radius:18px;padding:12px 15px}
 .tile .k{font-size:12.5px;color:#9a9ab0;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
@@ -88,9 +92,12 @@ def build(c):
     tag, accent, glow = KINDS.get(c.get("kind"), KINDS["test"])
     e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
     chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
-    if c.get("next"):
+    if c.get("next") and (c.get("drop") or 0) > 0:
         was = (f'<div class="was"><div class="k">Next cheapest</div><s>🎫 {e(short(c["next"]))}</s><br>'
                f'<span class="pct">-{c["drop"]:.0f}%</span></div>')
+    elif c.get("next"):
+        was = (f'<div class="was"><div class="k">Cheapest other</div><s style="text-decoration:none">🎫 {e(short(c["next"]))}</s><br>'
+               f'<span class="pct up">+{-c["drop"]:.0f}%</span></div>')
     else:
         was = '<div class="was"><div class="k">Other listings</div><s style="text-decoration:none">none</s></div>'
     tiles = [("🎫 Site value", short(c.get("value")) or "?"), ("📦 Amount", f"x{c.get('amount') or 1}"),
@@ -114,5 +121,6 @@ def build(c):
         <div class="r"><div class="k">Buy it on the</div><div class="v">Global Market</div></div></div>
     </div>
   </div>
+  {f'<div class="why">{e(c["why"])}</div>' if c.get("why") else ""}
   <div class="foot"><span>Pets Universe Global Market</span><span>PU Sniper</span></div>
 </div></body></html>"""
