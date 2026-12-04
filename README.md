@@ -1,6 +1,6 @@
 # PU Sniper
 
-Watches the *Pets Universe* (Roblox) Global Market through [petsuniverse.org](https://petsuniverse.org) and posts a picture to a Discord webhook every time a **BIG** pet (BIG or Rainbow BIG) is listed.
+Watches the *Pets Universe* (Roblox) Global Market through [petsuniverse.org](https://petsuniverse.org) and posts a picture to a Discord webhook every time a **BIG unique** pet (BIG or Rainbow BIG, the site's Uniques + BIG filter; no exclusives) is listed.
 
 It pings only when the listing is worth a look, and says why:
 
