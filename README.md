@@ -7,7 +7,9 @@ It pings only when the listing is worth a look, and says why:
 - 🆕 it's the first listing of that pet / ⭐ the only one on the market right now
 - 🔥 it's much cheaper than usual: at least 20% under the next cheapest offer
 
-Other new listings (📢) are posted without a ping. The webhook picture is made by `tools/make_avatar.py` from the site's art.
+Other new listings (📢) are posted without a ping.
+
+It also posts (without a ping) every time someone **hatches** one of those pets, from the site's live hatch feed. The webhook picture is made by `tools/make_avatar.py` from the site's art.
 
 It runs on GitHub Actions: one job loops for ~5h40m, then starts the next one (a 15-minute schedule is a backup).
 

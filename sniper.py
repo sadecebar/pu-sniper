@@ -5,6 +5,7 @@ cheapest offer, or when it is the first / only listing.
     python sniper.py           run forever
     python sniper.py --test    post one sample alert (with a real pet) and stop
     python sniper.py --once    one check, then stop
+    python sniper.py --test-hatch   post one sample hatch and stop
 
 Settings come from environment variables (on GitHub: repository secrets), or a local .env file.
 """
@@ -268,8 +269,8 @@ def save_state(st):
     tmp.replace(STATE_F)
 
 
-async def check(st):
-    d = await api("r=values")
+async def check(st, d):
+    """Market: post new listings of watched pets (d is the site's value list)."""
     mat = d.get("market_at") or 0
     if not mat or mat == st.get("market_at"):
         return  # the site hasn't read the market again yet
@@ -308,6 +309,48 @@ async def check(st):
     save_state(st)
 
 
+def one_in(pct):
+    """Hatch chance is a percent: 0.0025 -> '1 in 40K'."""
+    return f"1 in {card.short(round(100 / pct))}" if pct and 0 < pct < 100 else None
+
+
+async def check_hatches(st, d):
+    """Hatches: post (no ping) every hatch of a watched pet from the site's live hatch feed."""
+    pets = {i["k"][2:]: i for i in d.get("items") or [] if watched(i)}  # 'Gravy Gobbler|BIG' -> value item
+    feed = (await api("r=hatches&limit=60&kind=pets&q=", "/hatches")).get("list") or []
+    first_run = "hatch_seen" not in st
+    seen = set(st.get("hatch_seen") or [])
+    for h in sorted(feed, key=lambda h: h.get("at") or 0):
+        hid = h.get("id") or f"{h.get('uid')}:{h.get('at')}:{h.get('pet')}"
+        if hid in seen:
+            continue
+        seen.add(hid)
+        st.setdefault("hatch_seen", []).append(hid)
+        it = pets.get(h.get("pet"))
+        if first_run or not it:
+            continue
+        await hatch_alert(h, it)
+    st["hatch_seen"] = (st.get("hatch_seen") or [])[-500:]
+    if first_run:
+        log.info("hatches: first run, remembering %d hatches already in the feed", len(seen))
+    save_state(st)
+
+
+async def hatch_alert(h, it):
+    c = {"name": h.get("pretty") or it.get("name"), "chips": chips(it), "icon": h.get("icon") or it.get("icon"),
+         "value": it.get("rap"), "exists": it.get("ex"), "odds": one_in(h.get("chance")),
+         "serial": h.get("serial"), "egg": h.get("source"), "player": h.get("display") or h.get("name"),
+         "username": h.get("name"), "avatar": await headshot(h.get("uid")),
+         "when": datetime.fromtimestamp(h["at"]).strftime("%H:%M") if h.get("at") else ""}
+    png = await render(card.build_hatch(c))
+    who = h.get("name") or "Someone"
+    odds = f" ({c['odds']})" if c["odds"] else ""
+    serial = f" #{h['serial']}" if h.get("serial") else ""
+    text = f"🥚 **{who}** hatched **{c['name']}{serial}** from {h.get('source') or 'an egg'}{odds}"
+    ok = await post(text, png, ping=False)
+    log.info("hatch %s by %s -> %s", c["name"], who, "sent" if ok else "FAILED")
+
+
 async def test():
     """One sample alert: the most valuable watched pet that is on the market right now."""
     d = await api("r=values")
@@ -319,11 +362,22 @@ async def test():
     await alert("test", it, offers[0], nxt, int(m.get("n") or len(offers)))
 
 
+async def test_hatch():
+    """One sample hatch post using a real BIG unique and a made-up hatch."""
+    d = await api("r=values")
+    it = max((i for i in d.get("items") or [] if watched(i)), key=lambda i: i.get("rap") or 0)
+    await hatch_alert({"id": "test", "at": time.time(), "name": "TestPlayer", "pretty": it.get("name"),
+                       "serial": 101, "source": "Test Egg", "chance": 0.0001, "icon": it.get("icon")}, it)
+
+
 async def main():
     args = set(sys.argv[1:])
     try:
         if "--test" in args:
             await test()
+            return
+        if "--test-hatch" in args:
+            await test_hatch()
             return
         st = load_state()
         log.info("PU Sniper started: min drop %.0f%%, min value %s, every %ss, %d pings",
@@ -331,9 +385,14 @@ async def main():
         start = time.time()
         while not RUN_FOR or time.time() - start < RUN_FOR:
             try:
-                await check(st)
+                d = await api("r=values")
+                for job in (check, check_hatches):
+                    try:
+                        await job(st, d)
+                    except Exception as e:
+                        log.warning("%s failed: %s", job.__name__, str(e)[:200])
             except Exception as e:
-                log.warning("check failed: %s", str(e)[:200])
+                log.warning("value list failed: %s", str(e)[:200])
             if "--once" in args:
                 return
             await asyncio.sleep(POLL_S)

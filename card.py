@@ -124,3 +124,35 @@ def build(c):
   {f'<div class="why">{e(c["why"])}</div>' if c.get("why") else ""}
   <div class="foot"><span>Pets Universe Global Market</span><span>PU Sniper</span></div>
 </div></body></html>"""
+
+
+def build_hatch(c):
+    """Hatch picture: c has name, chips, icon, value, exists, odds, serial, egg, player, username, avatar, when."""
+    accent, glow = "#c084fc", "rgba(168,85,247,.5)"
+    e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
+    tiles = [("🌍 Exists", short(c.get("exists")) if c.get("exists") is not None else "?"),
+             ("🎲 Chance", c.get("odds") or "?"),
+             ("🔢 Serial", f"#{c['serial']}" if c.get("serial") else "-")]
+    grid = "".join(f'<div class="tile"><div class="k">{e(k)}</div><div class="v">{e(v)}</div></div>' for k, v in tiles)
+    av = f'<img class="av" src="{e(c["avatar"])}">' if c.get("avatar") else '<div class="av"></div>'
+    chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
+    sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
+                     for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
+    user = f"@{e(c['username'])}" if c.get("username") else ""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
+<body><div class="card" style="--accent:{accent};--glow:{glow}">
+  <div class="top"><div class="tag">🥚 NEW HATCH</div><div class="when">{e(c.get('when'))}</div></div>
+  <div class="body">
+    <div class="left"><div class="hero"><div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+      <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
+    <div class="right">
+      <div class="deal"><div><div class="k">Site value</div><div class="price">🎫 {e(short(c.get('value')) or '?')}</div></div>
+        <div class="was"><div class="k">Hatched from</div><s style="text-decoration:none">{e(c.get('egg') or '?')}</s></div></div>
+      <div class="grid">{grid}</div>
+      <div class="who">{av}<div><div class="n">{e(c.get('player') or c.get('username') or '?')}</div><div class="u">{user}</div></div>
+        <div class="r"><div class="k">Hatched at</div><div class="v">{e(c.get('when'))}</div></div></div>
+    </div>
+  </div>
+  <div class="why">{e(c.get('player') or 'Someone')} hatched a {e(c.get('name'))}</div>
+  <div class="foot"><span>Pets Universe hatches</span><span>PU Sniper</span></div>
+</div></body></html>"""
