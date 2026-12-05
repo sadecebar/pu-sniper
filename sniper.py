@@ -244,7 +244,7 @@ async def alert(kind, item, offer, nxt, listings):
     drop = (1 - offer["p"] / nxt) * 100 if nxt else None
     price = card.short(offer.get("p"))
     why = reason(kind, item.get("name"), price, nxt, drop)
-    c = {"kind": kind, "why": why, "name": item.get("name"), "chips": chips(item), "icon": item.get("icon"),
+    c = {"kind": kind, "why": why, "name": item.get("name"), "tier": item.get("tier"), "chips": chips(item), "icon": item.get("icon"),
          "price": offer.get("p"), "next": nxt, "drop": drop, "value": item.get("rap"),
          "amount": offer.get("a"), "listings": listings, "ends": left(offer.get("e")),
          "listed": ago(offer.get("t")), "seller": f"@{offer['n']}" if offer.get("n") else None,
@@ -341,7 +341,7 @@ async def check_hatches(st, d):
 
 
 async def hatch_alert(h, it):
-    c = {"name": h.get("pretty") or it.get("name"), "chips": chips(it), "icon": h.get("icon") or it.get("icon"),
+    c = {"name": h.get("pretty") or it.get("name"), "tier": it.get("tier"), "chips": chips(it), "icon": h.get("icon") or it.get("icon"),
          "value": it.get("rap"), "exists": it.get("ex"), "odds": one_in(h.get("chance")),
          "serial": h.get("serial"), "egg": h.get("source"), "player": h.get("display") or h.get("name"),
          "username": h.get("name"), "avatar": await headshot(h.get("uid")),

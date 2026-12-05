@@ -106,6 +106,32 @@ MUTS = {"UpsideDown": "Upside Down", "Taco": "Taco", "Wet": "Wet", "UFO": "UFO",
         "Rainbow": "Rainbow", "Evil": "Evil", "Shadow": "Shadow", "TrickOrTreat": "Trick or Treat", "BIG": "BIG"}
 
 
+# Golden and Diamond pets get a gold or diamond card.
+TIER_THEME = {"Golden": ("#fbbf24", "rgba(245,158,11,.55)"), "Diamond": ("#67e8f9", "rgba(34,211,238,.5)")}
+TIER_CSS = """
+.card.tier-golden{border:2px solid rgba(251,191,36,.8);background:
+  linear-gradient(115deg,rgba(0,0,0,0) 22%,rgba(255,226,140,.10) 38%,rgba(0,0,0,0) 52%,rgba(255,226,140,.06) 64%,rgba(0,0,0,0) 74%),
+  radial-gradient(120% 70% at 50% 0%,rgba(251,191,36,.45) 0%,rgba(0,0,0,0) 60%),
+  linear-gradient(160deg,#2c2008 0%,#130e05 55%,#1f1607 100%)}
+.card.tier-diamond{border:2px solid rgba(103,232,249,.8);background:
+  linear-gradient(115deg,rgba(0,0,0,0) 22%,rgba(210,250,255,.10) 38%,rgba(0,0,0,0) 52%,rgba(210,250,255,.06) 64%,rgba(0,0,0,0) 74%),
+  radial-gradient(120% 70% at 50% 0%,rgba(103,232,249,.42) 0%,rgba(0,0,0,0) 60%),
+  linear-gradient(160deg,#08242e 0%,#061016 55%,#0a1f29 100%)}
+"""
+
+
+def tier_of(pet=None, name=None):
+    """'Golden Turkey Titan|Taco' -> 'Golden'. Without the key, read it off the shown name."""
+    base = str(pet).split("|")[0] if pet else str(name or "")
+    if not pet:
+        while True:
+            m = next((n for n in MUTS.values() if base.startswith(n + " ")), None)
+            if not m:
+                break
+            base = base[len(m) + 1:]
+    return next((t for t in TIER_THEME if base.startswith(t + " ")), None)
+
+
 # How the site draws mutated pets: colour layers masked to the pet's shape, Upside Down flipped.
 FX = {"Rainbow": "fx-rainbow", "Evil": "fx-evil", "Shadow": "fx-shadow", "TrickOrTreat": "fx-candy"}
 FX_ALPHA = {"fx-shadow": {88364367261026: ".45", 112106132131377: ".45", 119502896335623: ".45",
@@ -192,6 +218,8 @@ def build(c):
     """c: kind, name, chips[(text, cls)], icon, price, next, drop, value, amount, listings, ends,
     listed, seller, seller_avatar, sales, when."""
     tag, accent, glow = KINDS.get(c.get("kind"), KINDS["test"])
+    tier = c.get("tier") if c.get("tier") in TIER_THEME else None
+    tcls = f" tier-{tier.lower()}" if tier else ""
     e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
     chips = chip_html(c.get("chips"))
     if c.get("next") and (c.get("drop") or 0) > 0:
@@ -210,8 +238,8 @@ def build(c):
     av = f'<img class="av" src="{e(c["seller_avatar"])}">' if c.get("seller_avatar") else '<div class="av"></div>'
     sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
                      for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}{MUT_BG_CSS}</style></head>
-<body><div class="card" style="--accent:{accent};--glow:{glow}">{mut_bg([m[0] for _, _, *m in c.get('chips') or [] if m and m[0]])}
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}{MUT_BG_CSS}{TIER_CSS}</style></head>
+<body><div class="card{tcls}" style="--accent:{accent};--glow:{glow}">{mut_bg([m[0] for _, _, *m in c.get('chips') or [] if m and m[0]])}
   <div class="top"><div class="tag">{ui('gm')}{e(tag.split(' ', 1)[1])}</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
     <div class="left"><div class="hero">{ui('gm', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{mutate(pet_img(c.get('icon')), [m[0] for _, _, *m in c.get('chips') or [] if m and m[0]], c.get('icon'))}{mut_badges(c.get('chips'))}</div>
@@ -231,6 +259,10 @@ def build(c):
 def build_hatch(c):
     """Hatch picture: c has name, chips, icon, value, exists, odds, serial, egg, player, username, avatar, when."""
     accent, glow = "#c084fc", "rgba(168,85,247,.5)"
+    tier = c.get("tier") if c.get("tier") in TIER_THEME else None
+    if tier:
+        accent, glow = TIER_THEME[tier]
+    tcls = f" tier-{tier.lower()}" if tier else ""
     e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
     tiles = [("🌍 Exists", short(c.get("exists")) if c.get("exists") is not None else "?"),
              ("🎲 Chance", c.get("odds") or "?"),
@@ -241,8 +273,8 @@ def build_hatch(c):
     sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
                      for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
     user = f"@{e(c['username'])}" if c.get("username") else ""
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}{MUT_BG_CSS}</style></head>
-<body><div class="card" style="--accent:{accent};--glow:{glow}">{mut_bg([m[0] for _, _, *m in c.get('chips') or [] if m and m[0]])}
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}{MUT_BG_CSS}{TIER_CSS}</style></head>
+<body><div class="card{tcls}" style="--accent:{accent};--glow:{glow}">{mut_bg([m[0] for _, _, *m in c.get('chips') or [] if m and m[0]])}
   <div class="top"><div class="tag">{ui('eggs')}NEW HATCH</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
     <div class="left"><div class="hero">{ui('eggs', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{mutate(pet_img(c.get('icon')), [m[0] for _, _, *m in c.get('chips') or [] if m and m[0]], c.get('icon'))}{mut_badges(c.get('chips'))}</div>
