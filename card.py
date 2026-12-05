@@ -69,6 +69,8 @@ h1{font-size:38px;font-weight:800;text-align:center;line-height:1.05;position:re
 .sub{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .chip{font-size:15px;font-weight:700;padding:5px 13px;border-radius:99px;background:#ffffff12;color:#e2e2ec}
 .chip.big{background:#f43f5e;color:#fff}.chip.rainbow{background:linear-gradient(90deg,#f87171,#facc15,#4ade80,#60a5fa,#c084fc);color:#111}
+.muts{position:absolute;top:18px;right:calc(50% - 158px);display:flex;flex-direction:column;gap:6px;z-index:2}
+.muts img{width:64px;height:64px;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(0,0,0,.65))}
 .chip.golden{background:#facc15;color:#111}.chip.diamond{background:#67e8f9;color:#111}
 .deal{border-radius:22px;padding:18px 22px;background:color-mix(in srgb,var(--accent) 13%,transparent);
   border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);display:flex;align-items:center;gap:18px}
@@ -99,12 +101,66 @@ h1{font-size:38px;font-weight:800;text-align:center;line-height:1.05;position:re
 """
 
 
+# Mutations, same names and icons as the site (/assets/game/ui/mut_<key>.webp).
+MUTS = {"UpsideDown": "Upside Down", "Taco": "Taco", "Wet": "Wet", "UFO": "UFO", "Hacker": "Hacker",
+        "Rainbow": "Rainbow", "Evil": "Evil", "Shadow": "Shadow", "TrickOrTreat": "Trick or Treat", "BIG": "BIG"}
+
+
+# How the site draws mutated pets: colour layers masked to the pet's shape, Upside Down flipped.
+FX = {"Rainbow": "fx-rainbow", "Evil": "fx-evil", "Shadow": "fx-shadow", "TrickOrTreat": "fx-candy"}
+FX_ALPHA = {"fx-shadow": {88364367261026: ".45", 112106132131377: ".45", 119502896335623: ".45",
+                          79630354046970: ".45", 125813682575038: ".45"},
+            "fx-rainbow": {78471204659276: ".85"}}  # per-picture strength, same as the site
+FX_CSS = """
+.pw{position:relative;display:inline-flex;line-height:0}
+.pw.flip{rotate:180deg}
+.fx{position:absolute;inset:0;mix-blend-mode:multiply;pointer-events:none;opacity:var(--a);
+  -webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-position:center;mask-position:center}
+.fx-rainbow{--a:.65;background:repeating-linear-gradient(125deg,red 0,#ff8000,#ff0,#80ff00,#0f0,#00ff80,#0ff,#0080ff,#00f,#7f00ff,#f0f,#ff0080,red 85%)}
+.fx-candy{--a:.5;background:repeating-linear-gradient(125deg,#ffe161 0,#ffd661,#ffb661,#ff8c61,#ff6161,#ff6180,#ff618c,#ff6180,#ff6161,#ff8c61,#ffb661,#ffd661,#ffe161 85%)}
+.fx-shadow{--a:.78;background:#100a1a}
+.fx-evil{--a:.22;background:red}
+"""
+_FX_JS = ("<script>(()=>{const w=document.currentScript.parentNode,i=w.querySelector('img');if(!i)return;"
+          "const s=()=>w.querySelectorAll('.fx').forEach(f=>{f.style.webkitMaskImage=f.style.maskImage="
+          "'url(\"'+(i.currentSrc||i.src)+'\")'});i.addEventListener('load',s);if(i.complete&&i.naturalWidth)s()})()</script>")
+
+
+def mutate(pet_html, keys, icon=None):
+    """Draw the pet the way the site does for its mutations (Rainbow, Shadow, Evil, Trick or Treat
+    colours; Upside Down flipped). Other mutations only get their icon."""
+    keys = list(keys or [])
+    fx = [FX[k] for k in keys if k in FX]
+    if not fx and "UpsideDown" not in keys:
+        return pet_html
+    try:
+        icon = int(icon)
+    except (TypeError, ValueError):
+        icon = None
+    layers = "".join(f'<span class="fx {f}"' + (f' style="--a:{FX_ALPHA[f][icon]}"' if icon in FX_ALPHA.get(f, {}) else "")
+                     + '></span>' for f in fx)
+    return f'<span class="pw{" flip" if "UpsideDown" in keys else ""}">{pet_html}{layers}{_FX_JS}</span>'
+
+
+def chip_html(chips):
+    return "".join(f'<span class="chip {html.escape(cls)}">{html.escape(str(t))}</span>' for t, cls, *_ in chips or [])
+
+
+def mut_badges(chips):
+    """The site's mutation icons, stacked on the pet like in game."""
+    keys = [m[0] for _, _, *m in chips or [] if m and m[0] in MUTS]
+    if not keys:
+        return ""
+    return '<div class="muts">' + "".join(f'<img src="/assets/game/ui/mut_{m}.webp" title="{MUTS[m]}">' for m in keys) + "</div>"
+
+
 def build(c):
     """c: kind, name, chips[(text, cls)], icon, price, next, drop, value, amount, listings, ends,
     listed, seller, seller_avatar, sales, when."""
     tag, accent, glow = KINDS.get(c.get("kind"), KINDS["test"])
     e = lambda x: html.escape(str(x)) if x not in (None, "") else ""
-    chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
+    chips = chip_html(c.get("chips"))
     if c.get("next") and (c.get("drop") or 0) > 0:
         was = (f'<div class="was"><div class="k">Next cheapest</div><div class="old"><span>🎫</span><s>{e(short(c["next"]))}</s></div>'
                f'<span class="pct">-{c["drop"]:.0f}%</span></div>')
@@ -121,11 +177,11 @@ def build(c):
     av = f'<img class="av" src="{e(c["seller_avatar"])}">' if c.get("seller_avatar") else '<div class="av"></div>'
     sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
                      for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}</style></head>
 <body><div class="card" style="--accent:{accent};--glow:{glow}">
   <div class="top"><div class="tag">{ui('gm')}{e(tag.split(' ', 1)[1])}</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
-    <div class="left"><div class="hero">{ui('gm', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+    <div class="left"><div class="hero">{ui('gm', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{mutate(pet_img(c.get('icon')), [m[0] for _, _, *m in c.get('chips') or [] if m and m[0]], c.get('icon'))}{mut_badges(c.get('chips'))}</div>
       <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
     <div class="right">
       <div class="deal"><div><div class="k">Price each</div><div class="price">🎫 {e(short(c.get('price')))}</div></div>{was}</div>
@@ -148,15 +204,15 @@ def build_hatch(c):
              ("🔢 Serial", f"#{c['serial']}" if c.get("serial") else "-")]
     grid = "".join(f'<div class="tile"><div class="k">{e(k)}</div><div class="v">{e(v)}</div></div>' for k, v in tiles)
     av = f'<img class="av" src="{e(c["avatar"])}">' if c.get("avatar") else '<div class="av"></div>'
-    chips = "".join(f'<span class="chip {e(cls)}">{e(t)}</span>' for t, cls in c.get("chips") or [])
+    chips = chip_html(c.get("chips"))
     sparks = "".join(f'<div class="spark" style="left:{x}px;top:{y}px;font-size:{s}px">✦</div>'
                      for x, y, s in ((40, 30, 30), (330, 40, 22), (350, 210, 16), (30, 220, 18)))
     user = f"@{e(c['username'])}" if c.get("username") else ""
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head>
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{FX_CSS}</style></head>
 <body><div class="card" style="--accent:{accent};--glow:{glow}">
   <div class="top"><div class="tag">{ui('eggs')}NEW HATCH</div><div class="when">{e(c.get('when'))}</div></div>
   <div class="body">
-    <div class="left"><div class="hero">{ui('eggs', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{pet_img(c.get('icon'))}</div>
+    <div class="left"><div class="hero">{ui('eggs', 'badge')}<div class="halo"></div><div class="ring"></div>{sparks}{mutate(pet_img(c.get('icon')), [m[0] for _, _, *m in c.get('chips') or [] if m and m[0]], c.get('icon'))}{mut_badges(c.get('chips'))}</div>
       <h1>{e(c.get('name'))}</h1><div class="sub">{chips}</div></div>
     <div class="right">
       <div class="deal"><div><div class="k">Site value</div><div class="price">🎫 {e(short(c.get('value')) or '?')}</div></div>

@@ -196,8 +196,8 @@ def chips(item):
     k = str(item.get("k", ""))
     out = []
     if "|" in k:
-        for v in k.split("|", 1)[1].split("+"):
-            out.append((re.sub(r"(?<=[a-z])(?=[A-Z])", " ", v), v.lower()))  # TrickOrTreat -> Trick Or Treat
+        for v in k.split("|", 1)[1].split("+"):  # mutations, with the site's icon
+            out.append((card.MUTS.get(v) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", v), v.lower(), v if v in card.MUTS else None))
     tier = item.get("tier")
     if tier and tier != "Normal" and not any(t == tier for t, _ in out):
         out.append((tier, tier.lower()))
