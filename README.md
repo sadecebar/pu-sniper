@@ -28,4 +28,6 @@ Run the workflow by hand with **test** ticked to post one sample alert.
 
 ## Limits
 
-The site only shows the 10 cheapest offers per pet and reads the market from the game every so often, so alerts come a few minutes after the listing.
+The site only shows the 10 cheapest offers per pet and reads the market from the game **every 15 minutes**. A pet that is listed and sold between two reads never shows up there, so the sniper can't see it. That limit is on the site's side.
+
+What the sniper does to be as quick as the site allows: it sleeps until shortly before the next read is due, then looks every 5 seconds (`FAST_POLL_SECONDS`) until the new data appears, checks the most valuable pets first, and posts the text and ping right away, with the picture added to the same message a few seconds later.

@@ -45,6 +45,10 @@ MIN_VALUE = float(os.environ.get("MIN_VALUE") or 0)
 # Pets never posted (BIG and Rainbow BIG of these). Override with IGNORE_PETS="Name A,Name B".
 IGNORE = {n.strip().lower() for n in (os.environ.get("IGNORE_PETS") or "Party Frog,Party Penguin").split(",") if n.strip()}
 POLL_S = max(30, int(os.environ.get("POLL_SECONDS") or 90))
+# The site only re-reads the Global Market every 15 minutes (its "market_at" moves in 900 s steps). So the loop
+# sleeps until just before the next read is due, then looks every FAST_S seconds until the new data shows up.
+SITE_EVERY = 900
+FAST_S = max(2, int(os.environ.get("FAST_POLL_SECONDS") or 5))
 RUN_FOR = int(os.environ.get("RUN_FOR_SECONDS") or 0)  # 0 = forever; on GitHub Actions a job stops after ~5h45m
 DATA = Path(os.environ.get("DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", HERE)) / "PuSniper")
 DATA.mkdir(parents=True, exist_ok=True)
@@ -174,6 +178,30 @@ async def post(text, png=None, ping=False):
             if r.status >= 300:
                 log.error("webhook answered %s: %s", r.status, (await r.text())[:200])
                 return False
+            try:
+                return (await r.json()).get("id") or True  # the message id, so a picture can be added to it later
+            except Exception:
+                return True
+    return False
+
+
+async def attach(msg_id, text, png, ping=False):
+    """Add the picture to a message that is already posted (the text and ping go out first, the picture follows)."""
+    payload = {"content": text, "allowed_mentions": {"users": PINGS if ping else []},
+               "attachments": [{"id": 0, "filename": "alert.png"}]}
+    s = await session()
+    for attempt in range(3):
+        form = aiohttp.FormData()
+        form.add_field("files[0]", png, filename="alert.png", content_type="image/png")
+        form.add_field("payload_json", json.dumps(payload), content_type="application/json")
+        async with s.patch(f"{WEBHOOK}/messages/{msg_id}", data=form) as r:
+            if r.status == 429:
+                d = await r.json()
+                await asyncio.sleep(float(d.get("retry_after", 2)) + 0.5)
+                continue
+            if r.status >= 300:
+                log.error("adding the picture answered %s: %s", r.status, (await r.text())[:200])
+                return False
             return True
     return False
 
@@ -244,6 +272,14 @@ async def alert(kind, item, offer, nxt, listings):
     drop = (1 - offer["p"] / nxt) * 100 if nxt else None
     price = card.short(offer.get("p"))
     why = reason(kind, item.get("name"), price, nxt, drop)
+    icon = card.KINDS.get(kind, card.KINDS["test"])[0].split()[0]
+    seller = f" by {offer['n']}" if offer.get("n") else ""
+    ping = kind in PING_KINDS
+    pings = " ".join(f"<@{p}>" for p in PINGS) + "\n" if ping and PINGS else ""
+    text = f"{pings}{icon} **{item.get('name')}** for **{price}** each{seller}\n-# {why}"
+    # Seconds matter: the text and the ping go out first, drawing the picture takes a few seconds more.
+    msg = await post(text, None, ping=ping)
+    log.info("alert %s %s %s -> %s", kind, item.get("name"), price, "sent" if msg else "FAILED")
     c = {"kind": kind, "why": why, "name": item.get("name"), "tier": item.get("tier"), "chips": chips(item), "icon": item.get("icon"),
          "price": offer.get("p"), "next": nxt, "drop": drop, "value": item.get("rap"),
          "amount": offer.get("a"), "listings": listings, "ends": left(offer.get("e")),
@@ -251,13 +287,11 @@ async def alert(kind, item, offer, nxt, listings):
          "seller_avatar": await headshot(offer.get("u")), "sales": item.get("sales"),
          "when": datetime.now().strftime("%H:%M")}
     png = await render(card.build(c))
-    icon = card.KINDS.get(kind, card.KINDS["test"])[0].split()[0]
-    seller = f" by {offer['n']}" if offer.get("n") else ""
-    ping = kind in PING_KINDS
-    pings = " ".join(f"<@{p}>" for p in PINGS) + "\n" if ping and PINGS else ""
-    text = f"{pings}{icon} **{item.get('name')}** for **{price}** each{seller}\n-# {why}"
-    ok = await post(text, png, ping=ping)
-    log.info("alert %s %s %s -> %s", kind, item.get("name"), price, "sent" if ok else "FAILED")
+    if png and msg and msg is not True:
+        if not await attach(msg, text, png, ping=ping):
+            await post("", png)  # could not add it to the first message: send the picture on its own
+    elif png:
+        await post("", png)
 
 
 def load_state():
@@ -282,6 +316,7 @@ async def check(st, d):
     prev_at = st.get("market_at") or 0
     items = [i for i in d.get("items") or [] if watched(i)]
     todo = [it for it in items if (it.get("mk") or {}).get("n")]  # every BIG pet that is on the market
+    todo.sort(key=lambda it: -(it.get("rap") or 0))  # most valuable first: the site is asked once a second
     for it in items:
         st["items"].setdefault(it["k"], {"seen": [], "was_empty": True})
     st["market_at"] = mat
@@ -374,6 +409,21 @@ async def test_hatch():
                        "serial": 101, "source": "Test Egg", "chance": 0.0001, "icon": it.get("icon")}, it)
 
 
+def next_wait(st, now=None):
+    """Seconds to sleep before the next look at the site. The site re-reads the market every SITE_EVERY seconds
+    (its market_at), so wake up shortly before that, then look every FAST_S seconds until the new data shows up."""
+    at = st.get("market_at") or 0
+    if not at:
+        return POLL_S
+    into = (now or time.time()) - at           # seconds since the site's last read
+    due = SITE_EVERY - 20                       # start looking 20 s before the next read is due
+    if into < due:
+        return max(1.0, min(POLL_S, due - into))
+    if into <= SITE_EVERY + 240:                # due, or a little late: look often
+        return FAST_S
+    return POLL_S                               # the site skipped a read: back to the normal rhythm
+
+
 async def main():
     args = set(sys.argv[1:])
     try:
@@ -387,10 +437,15 @@ async def main():
         log.info("PU Sniper started: min drop %.0f%%, min value %s, every %ss, %d pings",
                  MIN_DROP, card.short(MIN_VALUE), POLL_S, len(PINGS))
         start = time.time()
+        last_hatch = 0.0
         while not RUN_FOR or time.time() - start < RUN_FOR:
             try:
                 d = await api("r=values")
-                for job in (check, check_hatches):
+                jobs = [check]
+                if time.time() - last_hatch >= POLL_S - 1:  # the hatch feed keeps its own, slower rhythm
+                    jobs.append(check_hatches)
+                    last_hatch = time.time()
+                for job in jobs:
                     try:
                         await job(st, d)
                     except Exception as e:
@@ -399,7 +454,7 @@ async def main():
                 log.warning("value list failed: %s", str(e)[:200])
             if "--once" in args:
                 return
-            await asyncio.sleep(POLL_S)
+            await asyncio.sleep(next_wait(st))
     finally:
         if _session:
             await _session.close()
